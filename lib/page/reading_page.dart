@@ -6,6 +6,7 @@ import 'package:anx_reader/dao/reading_time.dart';
 import 'package:anx_reader/dao/theme.dart';
 import 'package:anx_reader/enums/ai_panel_position.dart';
 import 'package:anx_reader/enums/ai_chat_display_mode.dart';
+import 'package:anx_reader/enums/immersive_mode.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/enums/sync_trigger.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
@@ -15,6 +16,8 @@ import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/models/read_theme.dart';
 import 'package:anx_reader/page/book_detail.dart';
 import 'package:anx_reader/page/book_player/epub_player.dart';
+import 'package:anx_reader/providers/digital_human.dart';
+import 'package:anx_reader/providers/immersive_mode.dart';
 import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/service/ai/index.dart';
 import 'package:anx_reader/service/ai/prompt_generate.dart';
@@ -23,6 +26,8 @@ import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/utils/ui/status_bar.dart';
 import 'package:anx_reader/widgets/ai/ai_chat_stream.dart';
 import 'package:anx_reader/widgets/ai/ai_stream.dart';
+import 'package:anx_reader/widgets/digital_human/digital_human_widget.dart';
+import 'package:anx_reader/widgets/immersive_mode/immersive_environment.dart';
 import 'package:anx_reader/widgets/reading_page/notes_widget.dart';
 import 'package:anx_reader/models/reading_time.dart';
 import 'package:anx_reader/widgets/reading_page/progress_widget.dart';
@@ -807,186 +812,205 @@ class ReadingPageState extends ConsumerState<ReadingPage>
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: Hero(
-        tag: widget.heroTag ??
-            (Prefs().openBookAnimation ? _book.coverFullPath : heroTag),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: SizedBox(
-            height: MediaQuery.of(context).size.height,
-            width: MediaQuery.of(context).size.width,
-            child: Scaffold(
-              key: _scaffoldKey,
-              resizeToAvoidBottomInset: false,
-              drawer: PointerInterceptor(
-                child: Drawer(
-                  width: math.min(
-                    MediaQuery.of(context).size.width * 0.8,
-                    420,
-                  ),
-                  child: SafeArea(
-                    child: TocWidget(
-                      epubPlayerKey: epubPlayerKey,
-                      hideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
-                      closeDrawer: () {
-                        _scaffoldKey.currentState?.closeDrawer();
-                      },
+      body: Consumer(
+        builder: (context, ref, child) {
+          final immersiveEnabled = ref.watch(immersiveModeEnabledProvider);
+          final immersiveMode = ref.watch(immersiveModeProvider);
+          final digitalHumanVisible = ref.watch(digitalHumanVisibleProvider);
+
+          Widget readingContent = Hero(
+            tag: widget.heroTag ??
+                (Prefs().openBookAnimation ? _book.coverFullPath : heroTag),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height,
+                width: MediaQuery.of(context).size.width,
+                child: Scaffold(
+                  key: _scaffoldKey,
+                  resizeToAvoidBottomInset: false,
+                  drawer: PointerInterceptor(
+                    child: Drawer(
+                      width: math.min(
+                        MediaQuery.of(context).size.width * 0.8,
+                        420,
+                      ),
+                      child: SafeArea(
+                        child: TocWidget(
+                          epubPlayerKey: epubPlayerKey,
+                          hideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
+                          closeDrawer: () {
+                            _scaffoldKey.currentState?.closeDrawer();
+                          },
+                        ),
+                      ),
                     ),
+                  ),
+                  body: Stack(
+                    children: [
+                      AxisFlex(
+                        axis: Prefs().aiPanelPosition == AiPanelPositionEnum.right
+                            ? Axis.horizontal
+                            : Axis.vertical,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: MouseRegion(
+                              onHover: (PointerHoverEvent detail) {
+                                if (!Prefs().showMenuOnHover) return;
+                                var y = detail.position.dy;
+                                if (y < 30 ||
+                                    y > MediaQuery.of(context).size.height - 30) {
+                                  showOrHideAppBarAndBottomBar(true);
+                                }
+                              },
+                              child: Focus(
+                                focusNode: _readerFocusNode,
+                                onKeyEvent: _handleReaderKeyEvent,
+                                child: Stack(
+                                  children: [
+                                    EpubPlayer(
+                                      key: epubPlayerKey,
+                                      book: _book,
+                                      cfi: widget.cfi,
+                                      showOrHideAppBarAndBottomBar:
+                                          showOrHideAppBarAndBottomBar,
+                                      onLoadEnd: onLoadEnd,
+                                      initialThemes: widget.initialThemes,
+                                      updateParent: updateState,
+                                    ),
+                                    if (_isResizingAiChat)
+                                      SizedBox.expand(
+                                        child: Container(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .surface
+                                              .withAlpha(1),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_aiChat != null)
+                            GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onHorizontalDragStart: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.right
+                                  ? (details) {
+                                      _beginAiChatResize(details.globalPosition.dx);
+                                    }
+                                  : null,
+                              onHorizontalDragUpdate: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.right
+                                  ? (details) {
+                                      _applyAiChatResizeDelta(
+                                        details.delta.dx,
+                                        context,
+                                      );
+                                    }
+                                  : null,
+                              onHorizontalDragEnd: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.right
+                                  ? (_) {
+                                      _endAiChatResize();
+                                    }
+                                  : null,
+                              onHorizontalDragCancel: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.right
+                                  ? () {
+                                      _endAiChatResize();
+                                    }
+                                  : null,
+                              onVerticalDragStart: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.bottom
+                                  ? (details) {
+                                      _beginAiChatResizeVertical(
+                                          details.globalPosition.dy);
+                                    }
+                                  : null,
+                              onVerticalDragUpdate: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.bottom
+                                  ? (details) {
+                                      _applyAiChatResizeDeltaVertical(
+                                        details.delta.dy,
+                                        context,
+                                      );
+                                    }
+                                  : null,
+                              onVerticalDragEnd: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.bottom
+                                  ? (_) {
+                                      _endAiChatResize();
+                                    }
+                                  : null,
+                              onVerticalDragCancel: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.bottom
+                                  ? () {
+                                      _endAiChatResize();
+                                    }
+                                  : null,
+                              child: MouseRegion(
+                                cursor: Prefs().aiPanelPosition ==
+                                        AiPanelPositionEnum.right
+                                    ? SystemMouseCursors.resizeColumn
+                                    : SystemMouseCursors.resizeRow,
+                                child: Prefs().aiPanelPosition ==
+                                        AiPanelPositionEnum.right
+                                    ? VerticalDivider(
+                                        width: 2,
+                                        thickness: 1,
+                                      )
+                                    : Divider(
+                                        height: 2,
+                                        thickness: 1,
+                                      ),
+                              ),
+                            ),
+                          if (_aiChat != null)
+                            SizedBox(
+                              key: const ValueKey('ai-chat-panel'),
+                              width: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.right
+                                  ? _aiChatWidth
+                                  : null,
+                              height: Prefs().aiPanelPosition ==
+                                      AiPanelPositionEnum.bottom
+                                  ? _aiChatHeight
+                                  : null,
+                              child: _aiChat,
+                            )
+                        ],
+                      ),
+                      controller,
+                      if (digitalHumanVisible && bottomBarOffstage)
+                        const DigitalHumanWidget(),
+                      // TTS floating action button: always in the tree when toolbar
+                      // is hidden; TtsFab handles its own show/hide internally so
+                      // its State (expanded flag) is never destroyed mid-session.
+                      if (bottomBarOffstage)
+                        const Positioned(
+                          right: 16,
+                          bottom: 24,
+                          child: TtsFab(),
+                        ),
+                    ],
                   ),
                 ),
               ),
-              body: Stack(
-                children: [
-                  AxisFlex(
-                    axis: Prefs().aiPanelPosition == AiPanelPositionEnum.right
-                        ? Axis.horizontal
-                        : Axis.vertical,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: MouseRegion(
-                          onHover: (PointerHoverEvent detail) {
-                            if (!Prefs().showMenuOnHover) return;
-                            var y = detail.position.dy;
-                            if (y < 30 ||
-                                y > MediaQuery.of(context).size.height - 30) {
-                              showOrHideAppBarAndBottomBar(true);
-                            }
-                          },
-                          child: Focus(
-                            focusNode: _readerFocusNode,
-                            onKeyEvent: _handleReaderKeyEvent,
-                            child: Stack(
-                              children: [
-                                EpubPlayer(
-                                  key: epubPlayerKey,
-                                  book: _book,
-                                  cfi: widget.cfi,
-                                  showOrHideAppBarAndBottomBar:
-                                      showOrHideAppBarAndBottomBar,
-                                  onLoadEnd: onLoadEnd,
-                                  initialThemes: widget.initialThemes,
-                                  updateParent: updateState,
-                                ),
-                                if (_isResizingAiChat)
-                                  SizedBox.expand(
-                                    child: Container(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surface
-                                          .withAlpha(1),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_aiChat != null)
-                        GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onHorizontalDragStart: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? (details) {
-                                  _beginAiChatResize(details.globalPosition.dx);
-                                }
-                              : null,
-                          onHorizontalDragUpdate: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? (details) {
-                                  _applyAiChatResizeDelta(
-                                    details.delta.dx,
-                                    context,
-                                  );
-                                }
-                              : null,
-                          onHorizontalDragEnd: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? (_) {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          onHorizontalDragCancel: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? () {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          onVerticalDragStart: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? (details) {
-                                  _beginAiChatResizeVertical(
-                                      details.globalPosition.dy);
-                                }
-                              : null,
-                          onVerticalDragUpdate: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? (details) {
-                                  _applyAiChatResizeDeltaVertical(
-                                    details.delta.dy,
-                                    context,
-                                  );
-                                }
-                              : null,
-                          onVerticalDragEnd: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? (_) {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          onVerticalDragCancel: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? () {
-                                  _endAiChatResize();
-                                }
-                              : null,
-                          child: MouseRegion(
-                            cursor: Prefs().aiPanelPosition ==
-                                    AiPanelPositionEnum.right
-                                ? SystemMouseCursors.resizeColumn
-                                : SystemMouseCursors.resizeRow,
-                            child: Prefs().aiPanelPosition ==
-                                    AiPanelPositionEnum.right
-                                ? VerticalDivider(
-                                    width: 2,
-                                    thickness: 1,
-                                  )
-                                : Divider(
-                                    height: 2,
-                                    thickness: 1,
-                                  ),
-                          ),
-                        ),
-                      if (_aiChat != null)
-                        SizedBox(
-                          key: const ValueKey('ai-chat-panel'),
-                          width: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.right
-                              ? _aiChatWidth
-                              : null,
-                          height: Prefs().aiPanelPosition ==
-                                  AiPanelPositionEnum.bottom
-                              ? _aiChatHeight
-                              : null,
-                          child: _aiChat,
-                        )
-                    ],
-                  ),
-                  controller,
-                  // TTS floating action button: always in the tree when toolbar
-                  // is hidden; TtsFab handles its own show/hide internally so
-                  // its State (expanded flag) is never destroyed mid-session.
-                  if (bottomBarOffstage)
-                    const Positioned(
-                      right: 16,
-                      bottom: 24,
-                      child: TtsFab(),
-                    ),
-                ],
-              ),
             ),
-          ),
-        ),
+          );
+
+          if (immersiveEnabled) {
+            return ImmersiveEnvironment(
+              mode: immersiveMode,
+              child: readingContent,
+            );
+          }
+
+          return readingContent;
+        },
       ),
     );
   }
