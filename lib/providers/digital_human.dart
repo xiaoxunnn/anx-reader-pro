@@ -59,7 +59,7 @@ class DigitalHumanMessagesNotifier extends StateNotifier<List<DigitalHumanMessag
   void removeMessage(String id) {
     state = state.where((m) => m.id != id).toList();
   }
-});
+}
 
 final digitalHumanVisibleProvider = StateProvider<bool>((ref) {
   return true;

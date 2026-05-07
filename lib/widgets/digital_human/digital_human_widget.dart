@@ -44,17 +44,17 @@ class _DigitalHumanWidgetState extends ConsumerState<DigitalHumanWidget>
   Widget _buildEmotionIcon(DigitalHumanEmotion emotion) {
     switch (emotion) {
       case DigitalHumanEmotion.happy:
-        return const Icon(EvaIcons.smile, color: Colors.yellow, size: 20);
-      case DigitalHumanEmotion.sad:
-        return const Icon(EvaIcons.frown, color: Colors.blue, size: 20);
-      case DigitalHumanEmotion.thinking:
-        return const Icon(EvaIcons.help_circle, color: Colors.grey, size: 20);
-      case DigitalHumanEmotion.surprised:
-        return const Icon(EvaIcons.alert_circle, color: Colors.orange, size: 20);
-      case DigitalHumanEmotion.excited:
         return const Icon(EvaIcons.star, color: Colors.yellow, size: 20);
+      case DigitalHumanEmotion.sad:
+        return const Icon(EvaIcons.moon, color: Colors.blue, size: 20);
+      case DigitalHumanEmotion.thinking:
+        return const Icon(EvaIcons.alert_circle, color: Colors.grey, size: 20);
+      case DigitalHumanEmotion.surprised:
+        return const Icon(EvaIcons.arrowhead_up, color: Colors.orange, size: 20);
+      case DigitalHumanEmotion.excited:
+        return const Icon(EvaIcons.checkmark_circle, color: Colors.yellow, size: 20);
       case DigitalHumanEmotion.tired:
-        return const Icon(EvaIcons.moon, color: Colors.purple, size: 20);
+        return const Icon(EvaIcons.clock_outline, color: Colors.purple, size: 20);
       default:
         return const SizedBox();
     }
@@ -65,11 +65,11 @@ class _DigitalHumanWidgetState extends ConsumerState<DigitalHumanWidget>
       case DigitalHumanAction.talking:
         return const Icon(EvaIcons.mic, color: Colors.green, size: 16);
       case DigitalHumanAction.listening:
-        return const Icon(EvaIcons.mic_off, color: Colors.blue, size: 16);
+        return const Icon(EvaIcons.headphones, color: Colors.blue, size: 16);
       case DigitalHumanAction.reading:
         return const Icon(EvaIcons.book_open, color: Colors.orange, size: 16);
       case DigitalHumanAction.waving:
-        return const Icon(EvaIcons.hand, color: Colors.pink, size: 16);
+        return const Icon(EvaIcons.arrowhead_right, color: Colors.pink, size: 16);
       default:
         return const SizedBox();
     }
@@ -301,13 +301,13 @@ class _DigitalHumanWidgetState extends ConsumerState<DigitalHumanWidget>
                     Container(
                       width: 40,
                       height: 40,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
                           colors: [Colors.purple, Colors.pink],
                         ),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Icon(EvaIcons.send, color: Colors.white, size: 18),
+                      child: const Icon(EvaIcons.arrowhead_right, color: Colors.white, size: 18),
                     ),
                   ],
                 ),

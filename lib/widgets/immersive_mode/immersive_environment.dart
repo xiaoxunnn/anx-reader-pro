@@ -34,7 +34,6 @@ class ImmersiveEnvironment extends StatelessWidget {
       case ImmersiveMode.ocean:
         return _oceanBackground();
       case ImmersiveMode.minimal:
-      default:
         return _minimalBackground();
     }
   }
